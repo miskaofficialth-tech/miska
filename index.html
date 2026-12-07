@@ -29,6 +29,41 @@
   .dots span { width:8px; height:8px; border-radius:50%; background:#b7c3e6; transition:.2s; }
   .dots span.on { background:var(--brand); width:22px; border-radius:4px; }
   .hint { text-align:center; font-size:12px; color:#5a6a96; padding-bottom:4px; }
+
+  /* ---------- opening animation ---------- */
+  #intro { position:fixed; inset:0; z-index:10; background:radial-gradient(ellipse at 50% 40%, #ffffff 0%, #e3eaf9 55%, #c9d5f2 100%);
+           display:flex; flex-direction:column; align-items:center; justify-content:center; transition:opacity .5s ease; }
+  #intro.gone { opacity:0; pointer-events:none; }
+  .stage { perspective:2200px; display:flex; align-items:center; justify-content:center; width:100%; flex:1; min-height:0; }
+  .sheet { position:relative; transform-style:preserve-3d; transition:transform 1.3s cubic-bezier(.45,.05,.25,1); }
+  .pnl { position:absolute; top:0; height:100%; transform-style:preserve-3d; transition:transform 1.3s cubic-bezier(.55,.05,.25,1); }
+  .face { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; background:#fff center/cover no-repeat; }
+  .face.back { transform:rotateY(180deg); }
+  .face::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg, rgba(0,0,0,.0), rgba(0,0,0,.12));
+                 opacity:var(--shade,0); transition:opacity 1.3s; }
+  .center { box-shadow:0 18px 40px rgba(20,40,110,.25); }
+  .fl { transform-origin:right center; }
+  .fr { transform-origin:left center; }
+  .closed .fl { transform:translateZ(2px) rotateY(180deg); }
+  .closed .fr { transform:translateZ(1px) rotateY(-180deg); }
+  .half   .fl { transform:translateZ(2px) rotateY(0deg); }
+  .half   .fr { transform:translateZ(1px) rotateY(-180deg); }
+  .open   .fl { transform:translateZ(2px) rotateY(0deg); }
+  .open   .fr { transform:translateZ(1px) rotateY(0deg); }
+  .closed .fr .face, .half .fr .face { --shade:1; }
+  .intro-ui { padding:14px 16px calc(22px + env(safe-area-inset-bottom)); display:flex; gap:12px; min-height:92px; align-items:center; }
+  .intro-ui button { width:auto; height:48px; border-radius:999px; padding:0 26px; font:600 16px inherit; font-family:inherit; }
+  .intro-ui .ghost { background:transparent; color:var(--brand); border:2px solid var(--brand); }
+  .intro-hint { font-size:13px; color:#5a6a96; }
+  .sheet { cursor:pointer; }
+  .show { opacity:0; transform:translateY(8px); transition:.4s; pointer-events:none; }
+  .show.on { opacity:1; transform:none; pointer-events:auto; }
+  #skip { position:absolute; top:14px; right:16px; background:rgba(53,87,183,.12); color:var(--brand); width:auto; height:36px;
+          padding:0 16px; font-size:14px; border-radius:999px; }
+  .intro-title { padding-top:28px; text-align:center; color:var(--ink); }
+  .intro-title b { font-size:22px; letter-spacing:.12em; color:var(--brand); }
+  .intro-title div { font-size:14px; color:#5a6a96; margin-top:4px; }
+  @media (prefers-reduced-motion: reduce) { .sheet, .pnl, .face::after { transition:none; } }
 </style>
 </head>
 <body>
@@ -94,6 +129,82 @@
   vp.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; } }, true);
 
   show(0);
+</script>
+
+<div id="intro">
+  <button id="skip">ข้าม ›</button>
+  <div class="intro-title"><b>MISKA MOUSSE</b><div>มูสสระผม ไม่ใช้น้ำ ไม่ต้องล้างออก</div></div>
+  <div class="stage">
+    <div class="sheet closed" id="sheet">
+      <!-- centre panel: inside-middle / back cover -->
+      <div class="pnl center" id="pc"><div class="face" style="background-image:url(img/p5.jpg)"></div><div class="face back" style="background-image:url(img/p2.jpg)"></div></div>
+      <!-- right flap (folds in first): inside-right / people -->
+      <div class="pnl fr" id="pr"><div class="face" style="background-image:url(img/p6.jpg)"></div><div class="face back" style="background-image:url(img/p3.jpg)"></div></div>
+      <!-- left flap (front cover on top): inside-left / cover -->
+      <div class="pnl fl" id="pl"><div class="face" style="background-image:url(img/p4.jpg)"></div><div class="face back" style="background-image:url(img/p1.jpg)"></div></div>
+    </div>
+  </div>
+  <div class="intro-hint show" id="fliphint">แตะที่แผ่นพับเพื่อพลิกดูอีกด้าน</div>
+  <div class="intro-ui">
+    <button class="ghost show" id="replay">เล่นอีกครั้ง</button>
+    <button class="show" id="enter">ดูทีละหน้า ›</button>
+  </div>
+</div>
+<script>
+(() => {
+  const intro = document.getElementById('intro'), sheet = document.getElementById('sheet');
+  const stage = intro.querySelector('.stage');
+  const pl = document.getElementById('pl'), pc = document.getElementById('pc'), pr = document.getElementById('pr');
+  const btns = intro.querySelectorAll('.intro-ui .show');
+  const hint = document.getElementById('fliphint');
+  const R = 1414 / 667;                       // panel height / width
+  let P = 100, timers = [];
+
+  function layout() {
+    const W = stage.clientWidth - 32, H = stage.clientHeight - 24;
+    P = Math.floor(Math.min(W / 3, H / R));
+    sheet.style.width = 3 * P + 'px'; sheet.style.height = P * R + 'px';
+    pl.style.left = '0px'; pc.style.left = P + 'px'; pr.style.left = 2 * P + 'px';
+    [pl, pc, pr].forEach(e => e.style.width = P + 'px');
+    place();
+  }
+  // zoom so the visible part of the brochure fills the screen at each step
+  function place() {
+    const W = stage.clientWidth - 32, H = stage.clientHeight - 24, h = P * R;
+    const state = sheet.classList.contains('closed') ? 1 : sheet.classList.contains('half') ? 2 : 3;
+    const s = Math.min(W / (state * P), H / h, 2.6);
+    const tx = state === 2 ? P / 2 * s : 0;    // half-open: cover + centre are visible, shift to centre them
+    sheet.style.transform = `translateX(${tx}px) scale(${s}) rotateY(${flipped ? 180 : 0}deg)`;
+  }
+  let flipped = false;
+  function flip(v) { flipped = v; place(); }
+  sheet.addEventListener('click', () => { if (sheet.classList.contains('open')) flip(!flipped); });
+  function set(state) { sheet.classList.remove('closed', 'half', 'open'); sheet.classList.add(state); place(); }
+  function play() {
+    timers.forEach(clearTimeout); timers = [];
+    btns.forEach(b => b.classList.remove('on')); hint.classList.remove('on');
+    sheet.style.transition = 'none'; [pl, pr].forEach(e => e.style.transition = 'none');
+    flipped = false; set('closed'); sheet.offsetWidth;
+    sheet.style.transition = ''; [pl, pr].forEach(e => e.style.transition = '');
+    timers.push(setTimeout(() => set('half'), 1100));      // open the cover
+    timers.push(setTimeout(() => set('open'), 2700));      // open the inner flap
+    timers.push(setTimeout(() => flip(true), 4800));       // turn the sheet over
+    timers.push(setTimeout(() => flip(false), 7000));      // and back to the inside
+    timers.push(setTimeout(() => { btns.forEach(b => b.classList.add('on')); hint.classList.add('on'); }, 8300));
+  }
+  function close() { timers.forEach(clearTimeout); intro.classList.add('gone'); setTimeout(() => intro.remove(), 600); }
+
+  document.getElementById('skip').onclick = close;
+  document.getElementById('enter').onclick = close;
+  document.getElementById('replay').onclick = play;
+  addEventListener('resize', layout);
+
+  // wait for the panel images so the animation doesn't start on blank paper
+  const srcs = [1, 2, 3, 4, 5, 6].map(i => `img/p${i}.jpg`);
+  Promise.all(srcs.map(s => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = s; })))
+    .then(() => { layout(); play(); });
+  layout();
+})();
 </script>
 </body>
 </html>
