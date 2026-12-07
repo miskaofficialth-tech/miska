@@ -7,84 +7,167 @@
 <meta name="description" content="MISKA Mousse Micellar Dry Shampoo – มูสสระผม ไม่ใช้น้ำ ไม่ต้องล้างออก">
 <meta name="theme-color" content="#2f4fae">
 <style>
-  :root { --brand:#3557b7; --ink:#1d2b55; }
+  :root { --brand:#3557b7; --ink:#1d2b55; --ease:cubic-bezier(.55,.05,.25,1); --t:1.25s; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html, body { height:100%; }
   body { color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif; overflow:hidden;
-         display:flex; flex-direction:column;
-         background:radial-gradient(ellipse at 50% 35%, #ffffff 0%, #e6ecfa 55%, #c8d4f1 100%); }
+         display:flex; flex-direction:column; user-select:none; -webkit-user-select:none;
+         background:radial-gradient(ellipse at 50% 40%, #ffffff 0%, #e6ecfa 55%, #c6d2f0 100%); }
   header { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--brand); color:#fff; }
   header b { letter-spacing:.08em; font-size:15px; }
-  #count { font-size:14px; opacity:.9; font-variant-numeric:tabular-nums; }
-  .stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:14px 16px 0; }
-  #frame { margin:0 auto; }
-  #book .stf__item { background:#fff; }
-  .hint { text-align:center; font-size:12px; color:#5a6a96; padding:8px 16px 0; min-height:24px; }
+  #step { font-size:14px; opacity:.9; }
+
+  .stage { flex:1; min-height:0; perspective:2400px; perspective-origin:50% 30%; display:flex; align-items:center; justify-content:center;
+           touch-action:pan-y pinch-zoom; position:relative; }
+  .sheet { position:relative; transform-style:preserve-3d; transition:transform var(--t) var(--ease); }
+  .pnl { position:absolute; top:0; height:100%; transform-style:preserve-3d; transition:transform var(--t) var(--ease); }
+  .face { position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden;
+          background:#fff center/cover no-repeat; cursor:zoom-in; }
+  .face.back { transform:rotateY(180deg); }
+  /* light falls off as a panel turns – darkens while folding, clears when flat */
+  .face::after { content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity var(--t) var(--ease);
+                 background:linear-gradient(90deg, rgba(10,25,70,.05), rgba(10,25,70,.35)); }
+  .fl .face::after { background:linear-gradient(270deg, rgba(10,25,70,.05), rgba(10,25,70,.35)); }
+  .shadow { position:absolute; left:-4%; right:-4%; bottom:-5%; height:8%; border-radius:50%; transform:translateZ(-2px);
+            background:radial-gradient(ellipse, rgba(20,40,110,.35), transparent 70%); filter:blur(6px); pointer-events:none; }
+  .fl { transform-origin:right center; }
+  .fr { transform-origin:left center; }
+  /* C-fold: right flap (inner flap) folds in first, cover (left flap) folds on top */
+  .s0 .fl { transform:translateZ(2px) rotateY(180deg); }
+  .s0 .fr { transform:translateZ(1px) rotateY(-180deg); }
+  .s1 .fl { transform:translateZ(2px) rotateY(0deg); }
+  .s1 .fr { transform:translateZ(1px) rotateY(-180deg); }
+  .s2 .fl, .s3 .fl { transform:translateZ(2px) rotateY(0deg); }
+  .s2 .fr, .s3 .fr { transform:translateZ(1px) rotateY(0deg); }
+  .moving .face::after { opacity:1; }
+  .s0 .fr .face::after, .s1 .fr .face::after { opacity:1; }   /* flap still tucked inside */
+
+  .caption { text-align:center; padding:6px 16px 0; min-height:44px; }
+  .caption b { display:block; font-size:16px; color:var(--brand); }
+  .caption span { font-size:12px; color:#5a6a96; }
   footer { display:flex; align-items:center; justify-content:center; gap:14px; padding:10px 16px calc(14px + env(safe-area-inset-bottom)); }
-  button { width:48px; height:48px; border-radius:50%; border:0; background:var(--brand); color:#fff; font-size:22px; cursor:pointer; }
+  button { width:48px; height:48px; border-radius:50%; border:0; background:var(--brand); color:#fff; font-size:22px; cursor:pointer; font-family:inherit; }
   button:disabled { opacity:.3; cursor:default; }
-  #zoom { width:auto; padding:0 18px; border-radius:999px; font-size:14px; background:#fff; color:var(--brand); border:2px solid var(--brand); }
   .dots { display:flex; gap:7px; }
   .dots span { width:8px; height:8px; border-radius:50%; background:#b7c3e6; transition:.2s; }
   .dots span.on { background:var(--brand); width:20px; border-radius:4px; }
+
+  /* zoom view */
+  #zoom { position:fixed; inset:0; z-index:20; background:rgba(12,20,48,.94); display:none; overflow:auto; touch-action:pinch-zoom pan-x pan-y; }
+  #zoom.on { display:block; }
+  #zoom img { display:block; width:100%; max-width:720px; margin:0 auto; }
+  #zclose { position:fixed; top:12px; right:12px; z-index:21; background:#fff; color:var(--brand); width:44px; height:44px; font-size:22px; display:none; }
+  #zoom.on + #zclose { display:block; }
+  @media (prefers-reduced-motion: reduce) { :root { --t:.01s; } }
 </style>
 </head>
 <body>
-<header><b>MISKA MOUSSE</b><span id="count">1 / 6</span></header>
-<div class="stage" id="stage"><div id="frame"><div id="book"></div></div></div>
-<p class="hint">ปัดหรือลากที่มุมกระดาษเพื่อพลิกหน้า</p>
+<header><b>MISKA MOUSSE</b><span id="step">1 / 4</span></header>
+
+<div class="stage" id="stage">
+  <div class="sheet s0" id="sheet">
+    <div class="shadow"></div>
+    <!-- centre panel: inside-middle / outside-middle -->
+    <div class="pnl" id="pc"><div class="face" data-src="img/p5.jpg"></div><div class="face back" data-src="img/p2.jpg"></div></div>
+    <!-- right flap, folds in first: inside-right / outside-left (who is it for) -->
+    <div class="pnl fr" id="pr"><div class="face" data-src="img/p6.jpg"></div><div class="face back" data-src="img/p3.jpg"></div></div>
+    <!-- left flap, folds on top: inside-left / front cover -->
+    <div class="pnl fl" id="pl"><div class="face" data-src="img/p4.jpg"></div><div class="face back" data-src="img/p1.jpg"></div></div>
+  </div>
+</div>
+
+<div class="caption"><b id="cap">หน้าปก</b><span id="sub">ปัดหรือกด › เพื่อกางแผ่นพับ · แตะภาพเพื่อซูม</span></div>
 <footer>
-  <button id="prev" aria-label="หน้าก่อนหน้า">‹</button>
-  <div class="dots" id="dots"></div>
-  <button id="zoom">ซูม</button>
-  <button id="next" aria-label="หน้าถัดไป">›</button>
+  <button id="prev" aria-label="ย้อนกลับ">‹</button>
+  <div class="dots" id="dots"><span></span><span></span><span></span><span></span></div>
+  <button id="next" aria-label="ถัดไป">›</button>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+<div id="zoom"><img id="zimg" alt=""></div>
+<button id="zclose" aria-label="ปิด">✕</button>
+
 <script>
-  const pages = [1, 2, 3, 4, 5, 6].map(i => `img/p${i}.jpg`);
-  const PW = 667, PH = 1414, R = PH / PW;          // page size / ratio of one brochure panel
-  const stage = document.getElementById('stage'), book = document.getElementById('book'), frame = document.getElementById('frame');
-  const count = document.getElementById('count'), dots = document.getElementById('dots');
+  const R = 1414 / 667;                         // panel height / width
+  const stage = document.getElementById('stage'), sheet = document.getElementById('sheet');
+  const pl = document.getElementById('pl'), pc = document.getElementById('pc'), pr = document.getElementById('pr');
   const prev = document.getElementById('prev'), next = document.getElementById('next');
-  pages.forEach(() => dots.appendChild(document.createElement('span')));
+  const steps = [
+    { cap: 'หน้าปก',               sub: 'ปัดหรือกด › เพื่อกางแผ่นพับ · แตะภาพเพื่อซูม', w: 1 },
+    { cap: 'เปิดปก',                sub: 'กด › เพื่อกางปีกด้านใน',                    w: 2 },
+    { cap: 'ด้านใน',                sub: 'กด › เพื่อพลิกดูด้านหลัง · แตะภาพเพื่อซูม',   w: 3 },
+    { cap: 'ด้านนอก (พลิกกระดาษ)',  sub: 'กด ‹ เพื่อพลิกกลับ · แตะภาพเพื่อซูม',        w: 3 },
+  ];
+  let cur = 0, P = 100;
 
-  // one page on phones, two-page spread on wide screens; size the book so it fits the height too
-  function fit() {
-    const used = document.querySelector('header').offsetHeight + document.querySelector('.hint').offsetHeight + document.querySelector('footer').offsetHeight + 14;
-    const w = innerWidth - 32, h = innerHeight - used - 4;
-    const spread = innerWidth >= 700;
-    frame.style.width = Math.floor(Math.min(w, (spread ? 2 : 1) * h / R)) + 'px';
+  document.querySelectorAll('.face').forEach(f => f.style.backgroundImage = `url(${f.dataset.src})`);
+
+  function layout() {
+    const W = stage.clientWidth - 24, H = stage.clientHeight - 30;
+    P = Math.floor(Math.min(W / 3, H / R));
+    sheet.style.width = 3 * P + 'px'; sheet.style.height = P * R + 'px';
+    pl.style.left = '0px'; pc.style.left = P + 'px'; pr.style.left = 2 * P + 'px';
+    [pl, pc, pr].forEach(e => e.style.width = P + 'px');
+    place();
   }
-  fit();
+  // zoom the camera so whatever is visible fills the screen
+  function place() {
+    const st = steps[cur], W = stage.clientWidth - 24, H = stage.clientHeight - 30;
+    const s = Math.min(W / (st.w * P), H / (P * R));
+    const tx = cur === 1 ? P / 2 * s : 0;       // cover open: cover + centre are visible, so re-centre them
+    const turn = cur === 3 ? 180 : 0;
+    sheet.style.transform = `translateX(${tx}px) scale(${s}) rotateY(${turn}deg)`;
+  }
+  function go(i) {
+    i = Math.max(0, Math.min(steps.length - 1, i));
+    if (i === cur) return;
+    cur = i;
+    sheet.className = 'sheet moving s' + cur;
+    clearTimeout(go.t); go.t = setTimeout(() => sheet.classList.remove('moving'), 1250);
+    place();
+    document.getElementById('cap').textContent = steps[cur].cap;
+    document.getElementById('sub').textContent = steps[cur].sub;
+    document.getElementById('step').textContent = (cur + 1) + ' / ' + steps.length;
+    document.querySelectorAll('.dots span').forEach((d, k) => d.classList.toggle('on', k === cur));
+    prev.disabled = cur === 0; next.disabled = cur === steps.length - 1;
+  }
+  prev.onclick = () => { stopAuto(); go(cur - 1); };
+  next.onclick = () => { stopAuto(); go(cur + 1); };
+  addEventListener('keydown', e => { if (e.key === 'ArrowLeft') prev.onclick(); if (e.key === 'ArrowRight') next.onclick(); });
+  addEventListener('resize', layout);
 
-  const flip = new St.PageFlip(book, {
-    width: PW, height: PH, size: 'stretch',
-    minWidth: 180, maxWidth: 1400, minHeight: 380, maxHeight: 3000,
-    showCover: true, usePortrait: true, mobileScrollSupport: false,
-    maxShadowOpacity: 0.55, flippingTime: 900, drawShadow: true,
+  // swipe: left = forward, right = back
+  let x0 = null, y0 = 0, swiped = false;
+  stage.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; swiped = false; });
+  stage.addEventListener('pointerup', e => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { swiped = true; stopAuto(); go(cur + (dx < 0 ? 1 : -1)); }
   });
-  flip.loadFromImages(pages);
 
-  function paint() {
-    const i = flip.getCurrentPageIndex(), n = flip.getPageCount();
-    count.textContent = (i + 1) + ' / ' + n;
-    [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
-    prev.disabled = i === 0; next.disabled = i >= n - 1;
+  // tap a panel to read it full screen
+  const zoom = document.getElementById('zoom');
+  sheet.addEventListener('click', e => {
+    if (swiped) return;
+    const f = e.target.closest('.face'); if (!f) return;
+    stopAuto();
+    document.getElementById('zimg').src = f.dataset.src;
+    zoom.classList.add('on'); zoom.scrollTop = 0;
+  });
+  document.getElementById('zclose').onclick = () => zoom.classList.remove('on');
+  zoom.onclick = e => { if (e.target === zoom) zoom.classList.remove('on'); };
+
+  // opening animation: open cover, open flap, turn the paper over and back
+  let auto = [];
+  function stopAuto() { auto.forEach(clearTimeout); auto = []; }
+  function playIntro() {
+    stopAuto();
+    [[1500, 1], [3200, 2], [5300, 3], [7500, 2]].forEach(([t, s]) => auto.push(setTimeout(() => go(s), t)));
   }
-  flip.on('flip', paint);
-  flip.on('changeOrientation', paint);
-  prev.onclick = () => flip.flipPrev('top');
-  next.onclick = () => flip.flipNext('top');
-  document.getElementById('zoom').onclick = () => open(pages[flip.getCurrentPageIndex()], '_blank');
-  addEventListener('keydown', e => { if (e.key === 'ArrowLeft') flip.flipPrev(); if (e.key === 'ArrowRight') flip.flipNext(); });
-  addEventListener('resize', () => { fit(); flip.update(); });
-  paint();
 
-  // show once that the page can be turned
-  let touched = false;
-  book.addEventListener('pointerdown', () => touched = true, { once: true });
-  setTimeout(() => { if (!touched && flip.getCurrentPageIndex() === 0) flip.flipNext('bottom'); }, 1600);
+  sheet.style.transition = 'none'; layout(); sheet.offsetWidth; sheet.style.transition = '';   // start already zoomed on the cover
+  prev.disabled = true;
+  const imgs = [...document.querySelectorAll('.face')].map(f => f.dataset.src);
+  Promise.all(imgs.map(s => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = s; }))).then(playIntro);
 </script>
 </body>
 </html>
