@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MISKA Mousse</title>
 <meta name="description" content="MISKA Mousse Micellar Dry Shampoo – มูสสระผม ไม่ใช้น้ำ ไม่ต้องล้างออก">
 <meta name="theme-color" content="#2f4fae">
@@ -10,10 +10,12 @@
   :root { --brand:#3557b7; --ink:#1d2b55; --ease:cubic-bezier(.55,.05,.25,1); --t:1.25s; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html, body { height:100%; }
+  body { height:100vh; height:100dvh; }
   body { color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif; overflow:hidden;
          display:flex; flex-direction:column; user-select:none; -webkit-user-select:none;
          background:radial-gradient(ellipse at 50% 40%, #ffffff 0%, #e6ecfa 55%, #c6d2f0 100%); }
-  header { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--brand); color:#fff; }
+  header { display:flex; align-items:center; justify-content:space-between; background:var(--brand); color:#fff;
+           padding:calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
   header b { letter-spacing:.08em; font-size:15px; }
   #step { font-size:14px; opacity:.9; }
 
@@ -58,6 +60,31 @@
   #zoom img { display:block; width:100%; max-width:720px; margin:0 auto; }
   #zclose { position:fixed; top:12px; right:12px; z-index:21; background:#fff; color:var(--brand); width:44px; height:44px; font-size:22px; display:none; }
   #zoom.on + #zclose { display:block; }
+  .stage { padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+
+  /* phones held sideways: little height, so drop the caption and put the arrows beside the brochure */
+  @media (orientation:landscape) and (max-height:540px) {
+    header { padding-top:calc(6px + env(safe-area-inset-top)); padding-bottom:6px; }
+    header b { font-size:13px; }
+    .caption { display:none; }
+    footer { position:absolute; inset:auto 0 calc(8px + env(safe-area-inset-bottom)) 0; padding:0; pointer-events:none; }
+    footer .dots { position:absolute; left:50%; bottom:0; transform:translateX(-50%); }
+    footer button { position:fixed; top:50%; transform:translateY(-50%); pointer-events:auto; box-shadow:0 4px 14px rgba(20,40,110,.3); }
+    #prev { left:max(12px, env(safe-area-inset-left)); }
+    #next { right:max(12px, env(safe-area-inset-right)); }
+    .stage { padding:0 76px 22px; }
+  }
+  /* tablets */
+  @media (min-width:700px) and (min-height:700px) {
+    header { padding-top:calc(14px + env(safe-area-inset-top)); padding-bottom:14px; }
+    header b { font-size:18px; } #step { font-size:16px; }
+    .caption { padding-top:10px; min-height:60px; }
+    .caption b { font-size:20px; } .caption span { font-size:15px; }
+    footer { gap:20px; padding-bottom:calc(22px + env(safe-area-inset-bottom)); }
+    footer button { width:58px; height:58px; font-size:26px; }
+    .dots span { width:10px; height:10px; } .dots span.on { width:26px; }
+    #zoom img { max-width:1000px; }
+  }
   @media (prefers-reduced-motion: reduce) { :root { --t:.01s; } }
 </style>
 </head>
@@ -101,8 +128,14 @@
 
   document.querySelectorAll('.face').forEach(f => f.style.backgroundImage = `url(${f.dataset.src})`);
 
+  function room() {   // usable box inside the stage (minus padding and a little air)
+    const cs = getComputedStyle(stage);
+    const W = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 24;
+    const H = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 30;
+    return [W, H];
+  }
   function layout() {
-    const W = stage.clientWidth - 24, H = stage.clientHeight - 30;
+    const [W, H] = room();
     P = Math.floor(Math.min(W / 3, H / R));
     sheet.style.width = 3 * P + 'px'; sheet.style.height = P * R + 'px';
     pl.style.left = '0px'; pc.style.left = P + 'px'; pr.style.left = 2 * P + 'px';
@@ -111,7 +144,7 @@
   }
   // zoom the camera so whatever is visible fills the screen
   function place() {
-    const st = steps[cur], W = stage.clientWidth - 24, H = stage.clientHeight - 30;
+    const st = steps[cur], [W, H] = room();
     const s = Math.min(W / (st.w * P), H / (P * R));
     const tx = cur === 1 ? P / 2 * s : 0;       // cover open: cover + centre are visible, so re-centre them
     const turn = cur === 3 ? 180 : 0;
@@ -125,7 +158,7 @@
     clearTimeout(go.t); go.t = setTimeout(() => sheet.classList.remove('moving'), 1250);
     place();
     document.getElementById('cap').textContent = steps[cur].cap;
-    document.getElementById('sub').textContent = steps[cur].sub;
+    subText();
     document.getElementById('step').textContent = (cur + 1) + ' / ' + steps.length;
     document.querySelectorAll('.dots span').forEach((d, k) => d.classList.toggle('on', k === cur));
     prev.disabled = cur === 0; next.disabled = cur === steps.length - 1;
@@ -133,7 +166,15 @@
   prev.onclick = () => { stopAuto(); go(cur - 1); };
   next.onclick = () => { stopAuto(); go(cur + 1); };
   addEventListener('keydown', e => { if (e.key === 'ArrowLeft') prev.onclick(); if (e.key === 'ArrowRight') next.onclick(); });
-  addEventListener('resize', layout);
+  // on a tall narrow phone the opened sheet is small: tell people they can tap or turn the phone
+  function subText() {
+    const narrow = innerWidth < innerHeight && innerWidth < 600 && steps[cur].w === 3;
+    document.getElementById('sub').textContent = narrow ? 'แตะช่องที่อยากอ่านเพื่อขยาย · หรือหมุนจอเป็นแนวนอน' : steps[cur].sub;
+  }
+  let rt; const relayout = () => { clearTimeout(rt); rt = setTimeout(() => { layout(); subText(); }, 120); };
+  addEventListener('resize', relayout);
+  addEventListener('orientationchange', relayout);
+  if (window.visualViewport) visualViewport.addEventListener('resize', relayout);
 
   // swipe: left = forward, right = back
   let x0 = null, y0 = 0, swiped = false;
